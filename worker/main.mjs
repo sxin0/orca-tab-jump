@@ -382,8 +382,11 @@ export default async function activate(orca) {
     if (signal?.aborted) return { parsed, matches: [], error: null }
     const workspaceById = new Map(workspaces.map((w) => [w.id, w]))
 
-    // 1. Browser tab match when `browserPageId` or `tabKind: browser` is provided.
-    if (parsed?.browserPageId || (parsed?.tabKind === 'browser' && parsed?.orcaTabId)) {
+    // 1. Browser tab match only when explicitly specified (`browserPageId:` or `tabKind: browser`).
+    if (
+      parsed?.hasExplicitPrefix &&
+      (parsed.browserPageId || (parsed.tabKind === 'browser' && parsed.orcaTabId))
+    ) {
       const pageId = parsed.browserPageId || parsed.orcaTabId
       if (pageId && SAFE_ID_RE.test(pageId)) {
         matches.push({
@@ -662,7 +665,7 @@ export default async function activate(orca) {
         await orca.host.call('workspace.open', { workspaceId: item.workspaceId })
         return {
           ok: true,
-          message: `已跳转到所属工作区：${item.title}`
+          message: `已切换到工作区（插件 API 暂不支持直达 Chat Tab，请点顶部标签）：${item.title}`
         }
       }
 
