@@ -145,6 +145,7 @@ export default async function activate(orca) {
         await execFileAsync('orca', ['plugin', 'open', key, '--panel', 'jump'], {
           timeout: 3000
         })
+        orca.panels.post('tabJump.focusInput', {})
         return { opened: true, pluginKey: key }
       } catch {
         // Try next plugin key (dev vs git-installed)

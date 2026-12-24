@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+        font-family: var(--orca-font-sans, system-ui, -apple-system, sans-serif);
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--orca-foreground, #e5e5e5);
+        background: var(--orca-background, transparent);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .shell {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+
+      /* Top command-palette style search bar */
+      .search-wrap {
+        padding: 10px 10px 8px;
+        border-bottom: 1px solid var(--orca-border, rgba(128, 128, 128, 0.2));
+        flex-shrink: 0;
+      }
+
+      .input-box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 10px;
+        border-radius: calc(var(--orca-radius, 8px));
+        border: 1px solid var(--orca-border, rgba(128, 128, 128, 0.28));
+        background: var(--orca-input, rgba(128, 128, 128, 0.08));
+        transition: border-color 120ms ease, box-shadow 120ms ease;
+      }
+
+      .input-box:focus-within {
+        border-color: var(--orca-ring, var(--orca-primary, #60a5fa));
+        box-shadow: 0 0 0 1px var(--orca-ring, var(--orca-primary, #60a5fa));
+      }
+
+      .search-icon {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+        color: var(--orca-muted-foreground, #888);
+      }
+
+      #query {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        border: none;
+        outline: none;
+        background: transparent;
+        color: var(--orca-foreground, inherit);
+        font: inherit;
+        font-size: 13px;
+      }
+
+      #query::placeholder {
+        color: var(--orca-muted-foreground, #888);
+      }
+
+      .clear-btn {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--orca-muted-foreground, #888);
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .clear-btn.visible {
+        display: inline-flex;
+      }
+
+      .clear-btn:hover {
+        background: var(--orca-accent, rgba(128, 128, 128, 0.16));
+        color: var(--orca-foreground, inherit);
+      }
+
+      .meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-top: 6px;
+        min-height: 18px;
+      }
+
+      .chips {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        background: var(--orca-secondary, rgba(128, 128, 128, 0.16));
+        color: var(--orca-muted-foreground, #999);
+      }
+
+      .chip.accent {
+        color: var(--orca-primary, #60a5fa);
+      }
+
+      .chip.mono {
+        font-family: var(--orca-font-mono, ui-monospace, SFMono-Regular, monospace);
+      }
+
+      .spinner {
+        font-size: 11px;
+        color: var(--orca-muted-foreground, #888);
+        display: none;
+      }
+
+      .spinner.visible {
+        display: inline;
+      }
+
+      /* Scrollable results area */
+      .list-wrap {
+        flex: 1;
+        overflow-y: auto;
+        padding: 6px;
+      }
+
+      .section-header {
+        padding: 6px 8px 4px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--orca-muted-foreground, #888);
+        user-select: none;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 7px 8px;
+        border: none;
+        border-radius: calc(var(--orca-radius, 8px) - 2px);
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .row:hover,
+      .row.selected {
+        background: var(--orca-accent, rgba(128, 128, 128, 0.16));
+        color: var(--orca-accent-foreground, inherit);
+      }
+
+      .row-icon {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        color: var(--orca-muted-foreground, #888);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .row.selected .row-icon {
+        color: var(--orca-foreground, inherit);
+      }
+
+      .row-body {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .row-title {
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .row-desc {
+        font-size: 11.5px;
+        color: var(--orca-muted-foreground, #888);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+      }
+
+      .badge {
+        flex-shrink: 0;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        background: var(--orca-secondary, rgba(128, 128, 128, 0.16));
+        color: var(--orca-muted-foreground, #aaa);
+      }
+
+      .badge.open {
+        color: #22c55e;
+        background: rgba(34, 197, 94, 0.12);
+      }
+
+      .badge.history {
+        color: var(--orca-primary, #60a5fa);
+        background: rgba(96, 165, 250, 0.12);
+      }
+
+      .empty {
+        padding: 28px 14px;
+        text-align: center;
+        color: var(--orca-muted-foreground, #888);
+        font-size: 12.5px;
+      }
+
+      .empty strong {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--orca-foreground, inherit);
+        font-weight: 500;
+      }
+
+      /* Footer shortcut bar matching Cmd+K palette */
+      .footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 10px;
+        border-top: 1px solid var(--orca-border, rgba(128, 128, 128, 0.2));
+        font-size: 11px;
+        color: var(--orca-muted-foreground, #888);
+        flex-shrink: 0;
+      }
+
+      .keys {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .key-hint {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      kbd {
+        padding: 1px 4px;
+        border-radius: 3px;
+        border: 1px solid var(--orca-border, rgba(128, 128, 128, 0.3));
+        background: var(--orca-secondary, rgba(128, 128, 128, 0.12));
+        font-family: var(--orca-font-mono, ui-monospace, monospace);
+        font-size: 10px;
+        color: var(--orca-foreground, inherit);
+      }
+
+      .status-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+
+      .status-text.ok {
+        color: #22c55e;
+      }
+
+      .status-text.err {
+        color: var(--orca-destructive, #ef4444);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="search-wrap">
+        <div class="input-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="query"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="粘贴 orcaTabId / orcaSessionId / UUID 或搜历史标题…"
+          />
+          <button id="clearBtn" class="clear-btn" type="button" title="清空 (Esc)" aria-label="清空">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="meta-row">
+          <div id="chips" class="chips"></div>
+          <span id="spinner" class="spinner">搜索中…</span>
+        </div>
+      </div>
+
+      <div id="list" class="list-wrap" role="listbox"></div>
+
+      <div class="footer">
+        <div class="keys">
+          <span class="key-hint"><kbd>↑↓</kbd> 选择</span>
+          <span class="key-hint"><kbd>↵</kbd> 跳转/恢复</span>
+          <span class="key-hint"><kbd>Esc</kbd> 清空</span>
+        </div>
+        <div id="status" class="status-text"></div>
+      </div>
+    </div>
+
+    <script>
+      'use strict'
+
+      const STORAGE_RECENTS_KEY = 'recentQueries'
+      const queryEl = document.getElementById('query')
+      const clearBtn = document.getElementById('clearBtn')
+      const chipsEl = document.getElementById('chips')
+      const spinnerEl = document.getElementById('spinner')
+      const listEl = document.getElementById('list')
+      const statusEl = document.getElementById('status')
+
+      let recents = []
+      let matches = []
+      let parsedRef = null
+      let selectedIndex = 0
+      let isLoading = false
+      let pendingEnter = false
+      let searchTimer = null
+      let searchSeq = 0
+
+      function focusInput(selectAll) {
+        requestAnimationFrame(() => {
+          queryEl.focus()
+          if (selectAll && queryEl.value) {
+            queryEl.select()
+          }
+        })
+      }
+
+      function shortId(id) {
+        const s = String(id || '')
+        return s.length > 14 ? s.slice(0, 8) + '…' + s.slice(-4) : s
+      }
+
+      function setStatus(text, tone) {
+        statusEl.textContent = text || ''
+        statusEl.className = 'status-text' + (tone ? ' ' + tone : '')
+      }
+
+      function setLoading(flag) {
+        isLoading = flag
+        spinnerEl.classList.toggle('visible', flag)
+      }
+
+      async function callWorker(name, input) {
+        const res = await orca.host.call('plugin.request', { name, input })
+        return res && 'output' in res ? res.output : res
+      }
+
+      async function loadRecents() {
+        try {
+          const res = await orca.host.call('storage.get', { key: STORAGE_RECENTS_KEY })
+          if (Array.isArray(res?.value)) {
+            recents = res.value.filter((x) => typeof x === 'string').slice(0, 6)
+            render()
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      async function saveRecent(raw) {
+        const trimmed = String(raw || '').trim()
+        if (!trimmed) return
+        recents = [trimmed, ...recents.filter((x) => x !== trimmed)].slice(0, 6)
+        try {
+          await orca.host.call('storage.set', { key: STORAGE_RECENTS_KEY, value: recents })
+        } catch {
+          // ignore
+        }
+      }
+
+      function iconSvg(action) {
+        if (action === 'focus-terminal') {
+          return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
+        }
+        if (action === 'open-editor') {
+          return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>'
+        }
+        if (action === 'open-workspace') {
+          return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>'
+        }
+        if (action === 'recent') {
+          return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>'
+        }
+        return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>'
+      }
+
+      function currentListItems() {
+        if (queryEl.value.trim()) {
+          return matches.map((m) => ({ type: 'match', data: m }))
+        }
+        return recents.map((r) => ({ type: 'recent', data: r }))
+      }
+
+      function renderChips() {
+        chipsEl.innerHTML = ''
+        if (!parsedRef) return
+        if (parsedRef.tabKind) {
+          const el = document.createElement('span')
+          el.className = 'chip accent'
+          el.textContent = parsedRef.tabKind
+          chipsEl.appendChild(el)
+        }
+        if (parsedRef.orcaSessionId) {
+          const el = document.createElement('span')
+          el.className = 'chip mono'
+          el.textContent = 'session ' + shortId(parsedRef.orcaSessionId)
+          chipsEl.appendChild(el)
+        } else if (parsedRef.orcaTabId) {
+          const el = document.createElement('span')
+          el.className = 'chip mono'
+          el.textContent = 'tab ' + shortId(parsedRef.orcaTabId)
+          chipsEl.appendChild(el)
+        }
+      }
+
+      function render() {
+        clearBtn.classList.toggle('visible', queryEl.value.length > 0)
+        renderChips()
+
+        const items = currentListItems()
+        if (selectedIndex >= items.length) {
+          selectedIndex = Math.max(0, items.length - 1)
+        }
+
+        listEl.innerHTML = ''
+        const hasQuery = queryEl.value.trim().length > 0
+
+        if (items.length === 0) {
+          if (hasQuery && !isLoading) {
+            listEl.innerHTML =
+              '<div class="empty"><strong>未找到匹配的标签页或历史会话</strong>确认 ID 是否正确，或尝试输入会话标题关键字</div>'
+          } else if (!hasQuery) {
+            listEl.innerHTML =
+              '<div class="empty"><strong>粘贴 Tab Reference 或 Session ID</strong>支持多行 orcaTabId 块、orcaSessionId、裸 UUID 或历史标题，按 ↵ 直接跳转/恢复</div>'
+          }
+          return
+        }
+
+        if (!hasQuery) {
+          const header = document.createElement('div')
+          header.className = 'section-header'
+          header.textContent = '最近查找'
+          listEl.appendChild(header)
+          items.forEach((entry, idx) => {
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = 'row' + (idx === selectedIndex ? ' selected' : '')
+            btn.dataset.index = String(idx)
+            btn.innerHTML =
+              '<span class="row-icon">' +
+              iconSvg('recent') +
+              '</span><div class="row-body"><div class="row-title"></div></div>'
+            btn.querySelector('.row-title').textContent = entry.data
+            btn.addEventListener('mouseenter', () => updateSelection(idx, false))
+            btn.addEventListener('click', () => activateIndex(idx))
+            listEl.appendChild(btn)
+          })
+          return
+        }
+
+        let lastGroup = null
+        items.forEach((entry, idx) => {
+          const item = entry.data
+          const groupTitle = item.group === 'open' ? '已打开标签页' : '历史会话'
+          if (groupTitle !== lastGroup) {
+            lastGroup = groupTitle
+            const header = document.createElement('div')
+            header.className = 'section-header'
+            header.textContent = groupTitle
+            listEl.appendChild(header)
+          }
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'row' + (idx === selectedIndex ? ' selected' : '')
+          btn.dataset.index = String(idx)
+          const badgeClass = item.group === 'open' ? 'badge open' : 'badge history'
+          btn.innerHTML =
+            '<span class="row-icon">' +
+            iconSvg(item.action) +
+            '</span><div class="row-body"><div class="row-title"></div><div class="row-desc"></div></div><span class="' +
+            badgeClass +
+            '"></span>'
+          btn.querySelector('.row-title').textContent = item.title
+          btn.querySelector('.row-desc').textContent = item.description
+          btn.querySelector('.badge').textContent = item.badge
+          btn.addEventListener('mouseenter', () => updateSelection(idx, false))
+          btn.addEventListener('click', () => activateIndex(idx))
+          listEl.appendChild(btn)
+        })
+      }
+
+      function updateSelection(nextIndex, scroll) {
+        const items = currentListItems()
+        if (items.length === 0) return
+        selectedIndex = ((nextIndex % items.length) + items.length) % items.length
+        const rows = listEl.querySelectorAll('.row')
+        rows.forEach((el) => {
+          const isSelected = Number(el.dataset.index) === selectedIndex
+          el.classList.toggle('selected', isSelected)
+          if (isSelected && scroll) {
+            el.scrollIntoView({ block: 'nearest' })
+          }
+        })
+      }
+
+      async function runSearch(rawValue) {
+        const value = String(rawValue ?? queryEl.value).trim()
+        if (!value) {
+          matches = []
+          parsedRef = null
+          selectedIndex = 0
+          pendingEnter = false
+          setLoading(false)
+          setStatus('', '')
+          render()
+          return
+        }
+        const seq = ++searchSeq
+        setLoading(true)
+        setStatus('', '')
+        try {
+          const res = await callWorker('tabJump.search', { raw: value })
+          if (seq !== searchSeq) return
+          parsedRef = res?.parsed ?? null
+          matches = Array.isArray(res?.matches) ? res.matches : []
+          selectedIndex = 0
+          setLoading(false)
+          if (res?.error) {
+            setStatus(res.error, 'err')
+          }
+          render()
+          if (pendingEnter && matches.length > 0) {
+            pendingEnter = false
+            void activateIndex(0)
+          } else {
+            pendingEnter = false
+          }
+        } catch (err) {
+          if (seq !== searchSeq) return
+          pendingEnter = false
+          setLoading(false)
+          setStatus(err?.message || String(err), 'err')
+          render()
+        }
+      }
+
+      function scheduleSearch(immediate) {
+        if (searchTimer) {
+          clearTimeout(searchTimer)
+          searchTimer = null
+        }
+        if (!queryEl.value.trim()) {
+          void runSearch('')
+          return
+        }
+        if (immediate) {
+          void runSearch(queryEl.value)
+        } else {
+          searchTimer = setTimeout(() => void runSearch(queryEl.value), 120)
+        }
+      }
+
+      async function activateIndex(index) {
+        const items = currentListItems()
+        const entry = items[index]
+        if (!entry) return
+        if (entry.type === 'recent') {
+          queryEl.value = entry.data
+          focusInput(false)
+          scheduleSearch(true)
+          return
+        }
+        const item = entry.data
+        void saveRecent(queryEl.value)
+        setStatus('正在跳转/恢复…', '')
+        try {
+          const res = await callWorker('tabJump.activate', item)
+          setStatus(res?.message || '已完成', res?.ok ? 'ok' : 'err')
+        } catch (err) {
+          setStatus(err?.message || String(err), 'err')
+        }
+      }
+
+      // Normalize multi-line copied tab reference paste into a single clean line.
+      queryEl.addEventListener('paste', (event) => {
+        const pasted = event.clipboardData?.getData('text/plain') || ''
+        if (!/[\r\n]/.test(pasted)) {
+          // Single-line paste: trigger immediate search right after input updates.
+          requestAnimationFrame(() => scheduleSearch(true))
+          return
+        }
+        event.preventDefault()
+        const normalized = pasted.trim().replace(/\s*\r?\n\s*/g, ' ')
+        const start = queryEl.selectionStart ?? queryEl.value.length
+        const end = queryEl.selectionEnd ?? start
+        const next = queryEl.value.slice(0, start) + normalized + queryEl.value.slice(end)
+        queryEl.value = next
+        const cursor = start + normalized.length
+        queryEl.setSelectionRange(cursor, cursor)
+        scheduleSearch(true)
+      })
+
+      queryEl.addEventListener('input', () => {
+        pendingEnter = false
+        scheduleSearch(false)
+      })
+
+      clearBtn.addEventListener('click', () => {
+        queryEl.value = ''
+        scheduleSearch(true)
+        focusInput(false)
+      })
+
+      // Full Cmd+K style keyboard navigation
+      document.addEventListener('keydown', (event) => {
+        if (event.isComposing) return
+        const isDown =
+          event.key === 'ArrowDown' ||
+          (event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'n' || event.key === 'j'))
+        const isUp =
+          event.key === 'ArrowUp' ||
+          (event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'p' || event.key === 'k'))
+
+        if (isDown) {
+          event.preventDefault()
+          updateSelection(selectedIndex + 1, true)
+          return
+        }
+        if (isUp) {
+          event.preventDefault()
+          updateSelection(selectedIndex - 1, true)
+          return
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          if (isLoading && queryEl.value.trim()) {
+            pendingEnter = true
+            return
+          }
+          const items = currentListItems()
+          if (items.length > 0) {
+            void activateIndex(selectedIndex)
+          } else if (queryEl.value.trim()) {
+            pendingEnter = true
+            scheduleSearch(true)
+          }
+          return
+        }
+        if (event.key === 'Escape') {
+          if (queryEl.value) {
+            event.preventDefault()
+            queryEl.value = ''
+            scheduleSearch(true)
+            focusInput(false)
+          }
+        }
+      })
+
+      // Auto-focus when panel opens, becomes visible, or receives Cmd+J command event.
+      window.addEventListener('focus', () => focusInput(false))
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          focusInput(true)
+        }
+      })
+      if (typeof orca !== 'undefined' && typeof orca.on === 'function') {
+        try {
+          orca.on('tabJump.focusInput', () => focusInput(true))
+        } catch {
+          // ignore if custom event subscription is unsupported
+        }
+      }
+
+      render()
+      void loadRecents()
+      focusInput(false)
+    </script>
+  </body>
+</html>

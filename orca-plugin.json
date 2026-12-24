@@ -3,10 +3,10 @@
   "execution": "trusted-worker",
   "id": "tab-jump",
   "name": "Tab & Session Jump",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Quickly find, jump to, and restore tabs or historical agent sessions by pasting copied tab references, orcaSessionId, or bare UUIDs.",
   "engines": {
-    "orca": ">=1.4.259"
+    "orca": ">=1.4.291"
   },
   "pluginApi": 1,
   "main": "worker/main.mjs",
@@ -16,8 +16,9 @@
         "id": "jump",
         "title": "Tab Jump",
         "icon": "search",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "entry": "src/panel.html",
+        "ui": "html",
+        "whenHidden": "keep"
       }
     ],
     "commands": [
