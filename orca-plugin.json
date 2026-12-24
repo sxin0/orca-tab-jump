@@ -19,6 +19,20 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "commands": [
+      {
+        "id": "tabJump.open",
+        "title": "Open Tab & Session Jump",
+        "when": "global"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "tabJump.open",
+        "key": "Mod+J",
+        "when": "global"
+      }
     ]
   },
   "capabilities": [

@@ -19,6 +19,7 @@ An Orca plugin that lets you quickly find, jump to, and restore open tabs or his
 - Jump directly to open terminals (`terminal.focus`) and editor files (`editor.open`).
 - Resolve `orcaTabId` / `orcaSessionId` to native provider session IDs and owning workspaces (including closed chats via read-only lookup of local `agent-session-domain.db`).
 - Resume historical CLI/agent sessions (`agent.listSessions` + `agent.resume`) and remember the last 6 queries.
+- Global shortcut **`⌘J`** (`Ctrl+J` on Windows/Linux) to open the **Tab Jump** panel directly (customizable in Orca **Settings → Shortcuts**).
 
 ## Install
 

@@ -133,6 +133,26 @@ async function locateViaOrcaCli(sessionId) {
 
 /** @type {import('orca/worker').Activate} */
 export default async function activate(orca) {
+  orca.commands.register('tabJump.open', async () => {
+    const candidates = [
+      orca.pluginKey,
+      orca.plugin?.key,
+      'local.tab-jump',
+      'sxin0.tab-jump'
+    ].filter((key, index, list) => Boolean(key) && list.indexOf(key) === index)
+    for (const key of candidates) {
+      try {
+        await execFileAsync('orca', ['plugin', 'open', key, '--panel', 'jump'], {
+          timeout: 3000
+        })
+        return { opened: true, pluginKey: key }
+      } catch {
+        // Try next plugin key (dev vs git-installed)
+      }
+    }
+    return { opened: false }
+  })
+
   orca.panels.handle('tabJump.search', async ({ raw }) => {
     const query = String(raw ?? '').trim()
     if (!query) {
