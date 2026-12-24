@@ -146,6 +146,7 @@ export default async function activate(orca) {
           timeout: 3000
         })
         orca.panels.post('tabJump.focusInput', {})
+        setTimeout(() => orca.panels.post('tabJump.focusInput', {}), 80)
         return { opened: true, pluginKey: key }
       } catch {
         // Try next plugin key (dev vs git-installed)

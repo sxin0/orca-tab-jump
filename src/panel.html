@@ -315,6 +315,7 @@
           <input
             id="query"
             type="text"
+            autofocus
             autocomplete="off"
             spellcheck="false"
             placeholder="粘贴 orcaTabId / orcaSessionId / UUID 或搜历史标题…"
@@ -364,12 +365,20 @@
       let searchSeq = 0
 
       function focusInput(selectAll) {
-        requestAnimationFrame(() => {
-          queryEl.focus()
+        const apply = () => {
+          try {
+            window.focus()
+          } catch {
+            // ignore
+          }
+          queryEl.focus({ preventScroll: true })
           if (selectAll && queryEl.value) {
             queryEl.select()
           }
-        })
+        }
+        apply()
+        requestAnimationFrame(apply)
+        setTimeout(apply, 80)
       }
 
       function shortId(id) {
@@ -710,11 +719,11 @@
           focusInput(true)
         }
       })
-      if (typeof orca !== 'undefined' && typeof orca.on === 'function') {
+      if (typeof orca !== 'undefined' && orca.plugin && typeof orca.plugin.on === 'function') {
         try {
-          orca.on('tabJump.focusInput', () => focusInput(true))
+          orca.plugin.on('tabJump.focusInput', () => focusInput(true))
         } catch {
-          // ignore if custom event subscription is unsupported
+          // ignore
         }
       }
 
