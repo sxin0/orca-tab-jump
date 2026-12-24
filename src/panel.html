@@ -29,7 +29,6 @@
         height: 100%;
       }
 
-      /* Top command-palette style search bar */
       .search-wrap {
         padding: 10px 10px 8px;
         border-bottom: 1px solid var(--orca-border, rgba(128, 128, 128, 0.2));
@@ -43,8 +42,8 @@
         height: 36px;
         padding: 0 10px;
         border-radius: calc(var(--orca-radius, 8px));
-        border: 1px solid var(--orca-border, rgba(128, 128, 128, 0.28));
-        background: var(--orca-input, rgba(128, 128, 128, 0.08));
+        border: 1px solid var(--orca-input, var(--orca-border, rgba(128, 128, 128, 0.28)));
+        background: var(--orca-muted, rgba(128, 128, 128, 0.08));
         transition: border-color 120ms ease, box-shadow 120ms ease;
       }
 
@@ -145,7 +144,6 @@
         display: inline;
       }
 
-      /* Scrollable results area */
       .list-wrap {
         flex: 1;
         overflow-y: auto;
@@ -252,7 +250,6 @@
         font-weight: 500;
       }
 
-      /* Footer shortcut bar matching Cmd+K palette */
       .footer {
         display: flex;
         align-items: center;
@@ -283,7 +280,7 @@
         border-radius: 3px;
         border: 1px solid var(--orca-border, rgba(128, 128, 128, 0.3));
         background: var(--orca-secondary, rgba(128, 128, 128, 0.12));
-        font-family: var(--orca-font-mono, ui-monospace, monospace);
+        font-family: var(--orca-font-mono, ui-monospace, SFMono-Regular, monospace);
         font-size: 10px;
         color: var(--orca-foreground, inherit);
       }
@@ -338,7 +335,7 @@
         <div class="keys">
           <span class="key-hint"><kbd>↑↓</kbd> 选择</span>
           <span class="key-hint"><kbd>↵</kbd> 跳转/恢复</span>
-          <span class="key-hint"><kbd>Esc</kbd> 清空</span>
+          <span class="key-hint"><kbd>Esc</kbd> 清空/收起</span>
         </div>
         <div id="status" class="status-text"></div>
       </div>
@@ -347,6 +344,7 @@
     <script>
       'use strict'
 
+      const SVG_NS = 'http://www.w3.org/2000/svg'
       const STORAGE_RECENTS_KEY = 'recentQueries'
       const queryEl = document.getElementById('query')
       const clearBtn = document.getElementById('clearBtn')
@@ -360,7 +358,9 @@
       let parsedRef = null
       let selectedIndex = 0
       let isLoading = false
+      let isActivating = false
       let pendingEnter = false
+      let suppressNextInput = false
       let searchTimer = null
       let searchSeq = 0
 
@@ -424,20 +424,55 @@
         }
       }
 
-      function iconSvg(action) {
+      function createSvgIcon(action) {
+        const svg = document.createElementNS(SVG_NS, 'svg')
+        svg.setAttribute('width', action === 'recent' ? '14' : '15')
+        svg.setAttribute('height', action === 'recent' ? '14' : '15')
+        svg.setAttribute('viewBox', '0 0 24 24')
+        svg.setAttribute('fill', 'none')
+        svg.setAttribute('stroke', 'currentColor')
+        svg.setAttribute('stroke-width', '2')
+
+        const add = (tag, attrs) => {
+          const el = document.createElementNS(SVG_NS, tag)
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+          svg.appendChild(el)
+        }
+
         if (action === 'focus-terminal') {
-          return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>'
+          add('polyline', { points: '4 17 10 11 4 5' })
+          add('line', { x1: '12', y1: '19', x2: '20', y2: '19' })
+        } else if (action === 'open-editor') {
+          add('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' })
+          add('polyline', { points: '14 2 14 8 20 8' })
+        } else if (action === 'focus-browser') {
+          add('circle', { cx: '12', cy: '12', r: '10' })
+          add('line', { x1: '2', y1: '12', x2: '22', y2: '12' })
+          add('path', {
+            d: 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'
+          })
+        } else if (action === 'open-workspace') {
+          add('path', {
+            d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'
+          })
+        } else if (action === 'recent') {
+          add('circle', { cx: '12', cy: '12', r: '9' })
+          add('polyline', { points: '12 7 12 12 15 15' })
+        } else {
+          add('path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' })
+          add('path', { d: 'M3 3v5h5' })
         }
-        if (action === 'open-editor') {
-          return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>'
-        }
-        if (action === 'open-workspace') {
-          return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>'
-        }
-        if (action === 'recent') {
-          return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>'
-        }
-        return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>'
+        return svg
+      }
+
+      function createEmptyBlock(heading, subtitle) {
+        const div = document.createElement('div')
+        div.className = 'empty'
+        const strong = document.createElement('strong')
+        strong.textContent = heading
+        div.appendChild(strong)
+        div.appendChild(document.createTextNode(subtitle))
+        return div
       }
 
       function currentListItems() {
@@ -448,7 +483,7 @@
       }
 
       function renderChips() {
-        chipsEl.innerHTML = ''
+        chipsEl.replaceChildren()
         if (!parsedRef) return
         if (parsedRef.tabKind) {
           const el = document.createElement('span')
@@ -478,16 +513,24 @@
           selectedIndex = Math.max(0, items.length - 1)
         }
 
-        listEl.innerHTML = ''
+        listEl.replaceChildren()
         const hasQuery = queryEl.value.trim().length > 0
 
         if (items.length === 0) {
           if (hasQuery && !isLoading) {
-            listEl.innerHTML =
-              '<div class="empty"><strong>未找到匹配的标签页或历史会话</strong>确认 ID 是否正确，或尝试输入会话标题关键字</div>'
+            listEl.appendChild(
+              createEmptyBlock(
+                '未找到匹配的标签页或历史会话',
+                '确认 ID 是否正确，或尝试输入会话标题关键字'
+              )
+            )
           } else if (!hasQuery) {
-            listEl.innerHTML =
-              '<div class="empty"><strong>粘贴 Tab Reference 或 Session ID</strong>支持多行 orcaTabId 块、orcaSessionId、裸 UUID 或历史标题，按 ↵ 直接跳转/恢复</div>'
+            listEl.appendChild(
+              createEmptyBlock(
+                '粘贴 Tab Reference 或 Session ID',
+                '支持多行 orcaTabId 块、orcaSessionId、裸 UUID 或历史标题，按 ↵ 直接跳转/恢复'
+              )
+            )
           }
           return
         }
@@ -502,13 +545,21 @@
             btn.type = 'button'
             btn.className = 'row' + (idx === selectedIndex ? ' selected' : '')
             btn.dataset.index = String(idx)
-            btn.innerHTML =
-              '<span class="row-icon">' +
-              iconSvg('recent') +
-              '</span><div class="row-body"><div class="row-title"></div></div>'
-            btn.querySelector('.row-title').textContent = entry.data
+
+            const iconWrap = document.createElement('span')
+            iconWrap.className = 'row-icon'
+            iconWrap.appendChild(createSvgIcon('recent'))
+
+            const body = document.createElement('div')
+            body.className = 'row-body'
+            const title = document.createElement('div')
+            title.className = 'row-title'
+            title.textContent = entry.data
+            body.appendChild(title)
+
+            btn.append(iconWrap, body)
             btn.addEventListener('mouseenter', () => updateSelection(idx, false))
-            btn.addEventListener('click', () => activateIndex(idx))
+            btn.addEventListener('click', () => void activateIndex(idx))
             listEl.appendChild(btn)
           })
           return
@@ -529,18 +580,28 @@
           btn.type = 'button'
           btn.className = 'row' + (idx === selectedIndex ? ' selected' : '')
           btn.dataset.index = String(idx)
-          const badgeClass = item.group === 'open' ? 'badge open' : 'badge history'
-          btn.innerHTML =
-            '<span class="row-icon">' +
-            iconSvg(item.action) +
-            '</span><div class="row-body"><div class="row-title"></div><div class="row-desc"></div></div><span class="' +
-            badgeClass +
-            '"></span>'
-          btn.querySelector('.row-title').textContent = item.title
-          btn.querySelector('.row-desc').textContent = item.description
-          btn.querySelector('.badge').textContent = item.badge
+
+          const iconWrap = document.createElement('span')
+          iconWrap.className = 'row-icon'
+          iconWrap.appendChild(createSvgIcon(item.action))
+
+          const body = document.createElement('div')
+          body.className = 'row-body'
+          const title = document.createElement('div')
+          title.className = 'row-title'
+          title.textContent = item.title
+          const desc = document.createElement('div')
+          desc.className = 'row-desc'
+          desc.textContent = item.description
+          body.append(title, desc)
+
+          const badge = document.createElement('span')
+          badge.className = item.group === 'open' ? 'badge open' : 'badge history'
+          badge.textContent = item.badge
+
+          btn.append(iconWrap, body, badge)
           btn.addEventListener('mouseenter', () => updateSelection(idx, false))
-          btn.addEventListener('click', () => activateIndex(idx))
+          btn.addEventListener('click', () => void activateIndex(idx))
           listEl.appendChild(btn)
         })
       }
@@ -579,7 +640,7 @@
           if (seq !== searchSeq) return
           parsedRef = res?.parsed ?? null
           matches = Array.isArray(res?.matches) ? res.matches : []
-          selectedIndex = 0
+          selectedIndex = Math.min(selectedIndex, Math.max(0, matches.length - 1))
           setLoading(false)
           if (res?.error) {
             setStatus(res.error, 'err')
@@ -587,7 +648,7 @@
           render()
           if (pendingEnter && matches.length > 0) {
             pendingEnter = false
-            void activateIndex(0)
+            void activateIndex(selectedIndex)
           } else {
             pendingEnter = false
           }
@@ -617,16 +678,19 @@
       }
 
       async function activateIndex(index) {
+        if (isActivating) return
         const items = currentListItems()
         const entry = items[index]
         if (!entry) return
         if (entry.type === 'recent') {
           queryEl.value = entry.data
+          selectedIndex = 0
           focusInput(false)
           scheduleSearch(true)
           return
         }
         const item = entry.data
+        isActivating = true
         void saveRecent(queryEl.value)
         setStatus('正在跳转/恢复…', '')
         try {
@@ -634,30 +698,37 @@
           setStatus(res?.message || '已完成', res?.ok ? 'ok' : 'err')
         } catch (err) {
           setStatus(err?.message || String(err), 'err')
+        } finally {
+          isActivating = false
         }
       }
 
-      // Normalize multi-line copied tab reference paste into a single clean line.
+      // Intercept both single-line and multi-line paste so `input` never triggers duplicate search or clears pendingEnter.
       queryEl.addEventListener('paste', (event) => {
         const pasted = event.clipboardData?.getData('text/plain') || ''
-        if (!/[\r\n]/.test(pasted)) {
-          // Single-line paste: trigger immediate search right after input updates.
-          requestAnimationFrame(() => scheduleSearch(true))
-          return
-        }
+        if (!pasted) return
         event.preventDefault()
-        const normalized = pasted.trim().replace(/\s*\r?\n\s*/g, ' ')
+        const normalized = /[\r\n]/.test(pasted)
+          ? pasted.trim().replace(/\s*\r?\n\s*/g, ' ')
+          : pasted
         const start = queryEl.selectionStart ?? queryEl.value.length
         const end = queryEl.selectionEnd ?? start
         const next = queryEl.value.slice(0, start) + normalized + queryEl.value.slice(end)
+        suppressNextInput = true
         queryEl.value = next
+        selectedIndex = 0
         const cursor = start + normalized.length
         queryEl.setSelectionRange(cursor, cursor)
         scheduleSearch(true)
+        queueMicrotask(() => {
+          suppressNextInput = false
+        })
       })
 
       queryEl.addEventListener('input', () => {
+        if (suppressNextInput) return
         pendingEnter = false
+        selectedIndex = 0
         scheduleSearch(false)
       })
 
@@ -667,7 +738,6 @@
         focusInput(false)
       })
 
-      // Full Cmd+K style keyboard navigation
       document.addEventListener('keydown', (event) => {
         if (event.isComposing) return
         const isDown =
@@ -689,6 +759,7 @@
         }
         if (event.key === 'Enter') {
           event.preventDefault()
+          if (isActivating) return
           if (isLoading && queryEl.value.trim()) {
             pendingEnter = true
             return
@@ -703,22 +774,18 @@
           return
         }
         if (event.key === 'Escape') {
+          event.preventDefault()
           if (queryEl.value) {
-            event.preventDefault()
             queryEl.value = ''
             scheduleSearch(true)
             focusInput(false)
+          } else {
+            void callWorker('tabJump.closePanel', {})
           }
         }
       })
 
-      // Auto-focus when panel opens, becomes visible, or receives Cmd+J command event.
       window.addEventListener('focus', () => focusInput(false))
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          focusInput(true)
-        }
-      })
       if (typeof orca !== 'undefined' && orca.plugin && typeof orca.plugin.on === 'function') {
         try {
           orca.plugin.on('tabJump.focusInput', () => focusInput(true))
@@ -730,6 +797,11 @@
       render()
       void loadRecents()
       focusInput(false)
+      void callWorker('tabJump.panelReady', {})
+        .then((res) => {
+          if (res?.shouldFocus) focusInput(true)
+        })
+        .catch(() => {})
     </script>
   </body>
 </html>

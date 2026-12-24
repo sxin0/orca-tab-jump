@@ -3,8 +3,15 @@
   "execution": "trusted-worker",
   "id": "tab-jump",
   "name": "Tab & Session Jump",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Quickly find, jump to, and restore tabs or historical agent sessions by pasting copied tab references, orcaSessionId, or bare UUIDs.",
+  "license": "MIT",
+  "author": {
+    "name": "sxin0",
+    "url": "https://github.com/sxin0"
+  },
+  "repository": "https://github.com/sxin0/orca-tab-jump",
+  "homepage": "https://github.com/sxin0/orca-tab-jump#readme",
   "engines": {
     "orca": ">=1.4.291"
   },

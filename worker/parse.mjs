@@ -1,4 +1,5 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const VALID_EXTRACTED_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/
 const CHAT_TAB_PREFIXES = ['structured-agent-session-', 'agent-session:']
 const ORCA_SESSION_PREFIX = 'orca_session_id:'
 const BOT_GROUP_MEMBER_PREFIX = 'bot-group-member-'
@@ -8,12 +9,29 @@ const LINE_FIELD_RE =
 const INLINE_FIELD_ANCHOR_RE =
   /(orcaTabId|tabKind|orcaSessionId|terminalTabId|browserPageId|filePath)\s*:/gi
 
+function unwrapQuotes(str) {
+  if (
+    str.length >= 2 &&
+    ((str.startsWith('`') && str.endsWith('`')) ||
+      (str.startsWith('"') && str.endsWith('"')) ||
+      (str.startsWith("'") && str.endsWith("'")))
+  ) {
+    return str.slice(1, -1).trim()
+  }
+  return str
+}
+
+function sanitizeId(value) {
+  const v = value ? unwrapQuotes(String(value).trim()) : ''
+  return VALID_EXTRACTED_ID_RE.test(v) ? v : null
+}
+
 function extractEmbeddedChatSessionId(tabId) {
   if (!tabId) return null
   const lower = tabId.toLowerCase()
   for (const prefix of CHAT_TAB_PREFIXES) {
     if (lower.startsWith(prefix)) {
-      return tabId.slice(prefix.length).trim() || null
+      return sanitizeId(tabId.slice(prefix.length))
     }
   }
   return null
@@ -28,7 +46,7 @@ function parseTabKind(raw) {
 }
 
 function stripOrcaSessionPrefix(value) {
-  const trimmed = value.trim()
+  const trimmed = unwrapQuotes(value.trim())
   if (trimmed.toLowerCase().startsWith(ORCA_SESSION_PREFIX)) {
     return trimmed.slice(ORCA_SESSION_PREFIX.length).trim()
   }
@@ -77,23 +95,25 @@ function parseFieldsInline(trimmed) {
 }
 
 export function parseTabReference(raw) {
-  const trimmed = String(raw ?? '').trim()
+  const initial = String(raw ?? '').trim()
+  if (!initial) return null
+
+  const isMultiLine = /[\r\n]/.test(initial)
+  const trimmed = isMultiLine ? initial : unwrapQuotes(initial)
   if (!trimmed) return null
 
-  const fields = /[\r\n]/.test(trimmed)
-    ? parseFieldsFromLines(trimmed)
-    : parseFieldsInline(trimmed)
+  const fields = isMultiLine ? parseFieldsFromLines(trimmed) : parseFieldsInline(trimmed)
 
   if (fields && fields.size > 0) {
-    const orcaTabId = fields.get('orcatabid') ?? null
+    const orcaTabId = sanitizeId(fields.get('orcatabid'))
     const tabKind = parseTabKind(fields.get('tabkind'))
     const rawSession = fields.get('orcasessionid')
     const orcaSessionId =
-      (rawSession ? stripOrcaSessionPrefix(rawSession) : null) ||
+      sanitizeId(rawSession ? stripOrcaSessionPrefix(rawSession) : null) ||
       extractEmbeddedChatSessionId(orcaTabId)
-    const terminalTabId = fields.get('terminaltabid') ?? null
-    const browserPageId = fields.get('browserpageid') ?? null
-    const filePath = fields.get('filepath') ?? null
+    const terminalTabId = sanitizeId(fields.get('terminaltabid'))
+    const browserPageId = sanitizeId(fields.get('browserpageid'))
+    const filePath = fields.get('filepath')?.trim() || null
     if (!orcaTabId && !orcaSessionId && !terminalTabId && !browserPageId && !filePath) {
       return null
     }
@@ -111,8 +131,8 @@ export function parseTabReference(raw) {
 
   const lower = trimmed.toLowerCase()
   if (lower.startsWith(ORCA_SESSION_PREFIX)) {
-    const id = trimmed.slice(ORCA_SESSION_PREFIX.length).trim()
-    if (!id || /\s/.test(id)) return null
+    const id = sanitizeId(trimmed.slice(ORCA_SESSION_PREFIX.length))
+    if (!id) return null
     return {
       hasExplicitPrefix: true,
       orcaTabId: null,
@@ -127,11 +147,12 @@ export function parseTabReference(raw) {
 
   for (const prefix of CHAT_TAB_PREFIXES) {
     if (lower.startsWith(prefix)) {
-      const id = trimmed.slice(prefix.length).trim()
-      if (!id || /\s/.test(id)) return null
+      const id = sanitizeId(trimmed.slice(prefix.length))
+      const tabId = sanitizeId(trimmed)
+      if (!id || !tabId) return null
       return {
         hasExplicitPrefix: true,
-        orcaTabId: trimmed,
+        orcaTabId: tabId,
         tabKind: 'chat',
         orcaSessionId: id,
         terminalTabId: null,
@@ -142,12 +163,14 @@ export function parseTabReference(raw) {
     }
   }
 
-  if (lower.startsWith(BOT_GROUP_MEMBER_PREFIX) && !/\s/.test(trimmed)) {
+  if (lower.startsWith(BOT_GROUP_MEMBER_PREFIX)) {
+    const id = sanitizeId(trimmed)
+    if (!id) return null
     return {
       hasExplicitPrefix: true,
       orcaTabId: null,
       tabKind: 'chat',
-      orcaSessionId: trimmed,
+      orcaSessionId: id,
       terminalTabId: null,
       browserPageId: null,
       filePath: null,
