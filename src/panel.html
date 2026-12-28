@@ -524,14 +524,7 @@
       async function copyToClipboard(text) {
         const value = String(text || '')
         if (!value) return false
-        try {
-          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            await navigator.clipboard.writeText(value)
-            return true
-          }
-        } catch {
-          // Fall back to execCommand below
-        }
+        // Orca plugin frames disallow async Clipboard API permissions; run execCommand synchronously inside the click gesture first.
         try {
           const ta = document.createElement('textarea')
           ta.value = value
@@ -543,10 +536,19 @@
           ta.select()
           const ok = document.execCommand('copy')
           document.body.removeChild(ta)
-          return Boolean(ok)
+          if (ok) return true
         } catch {
-          return false
+          // Fall back to async Clipboard API below
         }
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(value)
+            return true
+          }
+        } catch {
+          // ignore
+        }
+        return false
       }
 
       function createCopyIcon(copied) {
