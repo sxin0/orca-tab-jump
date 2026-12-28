@@ -524,9 +524,10 @@ export default async function activate(orca) {
             group: 'open',
             action: 'open-workspace',
             title: located.title || `Chat (${shortId(located.sessionId)})`,
-            description: `${listedWs.name || located.workspaceName || targetWorkspaceId}${located.state ? ` · ${located.state}` : ''} · 已打开，跳转所属工作区`,
+            description: `${listedWs.name || located.workspaceName || targetWorkspaceId}${located.state ? ` · ${located.state}` : ''} · 已打开，仅切工作区`,
             badge: located.kind === 'chat' ? 'Open Chat' : 'Open Agent',
             workspaceId: targetWorkspaceId,
+            workspaceName: listedWs.name || located.workspaceName || targetWorkspaceId,
             sessionId: located.sessionId
           })
         }
@@ -581,9 +582,10 @@ export default async function activate(orca) {
           group: 'history',
           action: 'resume-session',
           title: s.title || `${s.agent} (${shortId(s.sessionId)})`,
-          description: `${s.agent}${listedWs ? ` · ${listedWs.name}` : ' · 原工作区已移除'}${s.branch ? ` · ${s.branch}` : ''} · ${s.messageCount} msgs`,
+          description: `${s.agent}${listedWs ? ` · ${listedWs.name}` : ' · 原工作区已移除'}${s.branch ? ` · ${s.branch}` : ''} · ${s.messageCount} msgs${isStructuredChat || isFolderWorkspace ? ' · 仅切工作区' : ''}`,
           badge: isStructuredChat ? 'Chat History' : s.running ? 'Running' : 'Resume',
           workspaceId: listedWs?.id ?? null,
+          workspaceName: listedWs?.name ?? null,
           agent: s.agent,
           sessionId: s.sessionId,
           isStructuredChat,
@@ -610,9 +612,10 @@ export default async function activate(orca) {
           group: 'history',
           action: listedWs ? 'open-workspace' : 'resume-session',
           title: dbRecord.name || `${dbRecord.provider || 'Chat'} (${shortId(dbRecord.sessionId)})`,
-          description: `${listedWs ? `${listedWs.name}${listedWs.branch ? ` · ${listedWs.branch}` : ''}` : '原工作区已移除'}${dbRecord.nativeSessionId ? ` · native ${shortId(dbRecord.nativeSessionId)}` : ''}`,
-          badge: listedWs ? 'Open Workspace' : 'Unavailable',
+          description: `${listedWs ? `${listedWs.name}${listedWs.branch ? ` · ${listedWs.branch}` : ''} · 仅切工作区` : '原工作区已移除'}${dbRecord.nativeSessionId ? ` · native ${shortId(dbRecord.nativeSessionId)}` : ''}`,
+          badge: listedWs ? 'Chat History' : 'Unavailable',
           workspaceId: listedWs?.id ?? null,
+          workspaceName: listedWs?.name ?? null,
           agent: dbRecord.provider || undefined,
           sessionId: dbRecord.nativeSessionId || undefined,
           isStructuredChat: true,
@@ -660,12 +663,16 @@ export default async function activate(orca) {
 
       if (item.action === 'open-workspace') {
         if (!item.workspaceId) {
-          return { ok: false, message: '原工作区已不存在，无法跳转。' }
+          return { ok: false, tone: 'err', message: '原工作区已不存在，无法跳转。' }
         }
         await orca.host.call('workspace.open', { workspaceId: item.workspaceId })
+        const wsLabel = item.workspaceName ? `「${item.workspaceName}」` : ''
         return {
           ok: true,
-          message: `已切换到工作区（插件 API 暂不支持直达 Chat Tab，请点顶部标签）：${item.title}`
+          tone: 'warn',
+          message: item.isStructuredChat
+            ? `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，原生 Chat 历史无法自动恢复，请在会话历史中手动打开「${item.title}」。`
+            : `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，无法自动聚焦到 Chat 标签页，请点击顶部对应标签。`
         }
       }
 
@@ -678,13 +685,17 @@ export default async function activate(orca) {
           fellBackToActive = Boolean(workspaceId)
         }
         if (!workspaceId) {
-          return { ok: false, message: '未找到可恢复的目标工作区，请先打开一个工作区。' }
+          return { ok: false, tone: 'err', message: '未找到可恢复的目标工作区，请先打开一个工作区。' }
         }
         await orca.host.call('workspace.open', { workspaceId })
         if (item.isStructuredChat || item.isFolderWorkspace) {
+          const wsLabel = item.workspaceName ? `「${item.workspaceName}」` : ''
           return {
             ok: true,
-            message: `已切换到所属工作区（原生 Chat / 目录工作区请在右侧 Session History 中重新打开）：${item.title}`
+            tone: 'warn',
+            message: item.isStructuredChat
+              ? `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，原生 Chat 历史（如 Antigravity）无法自动恢复，请在左侧线程列表或右侧 Session History 中手动重新打开。`
+              : `已切换到目录工作区${wsLabel}。受 Orca 插件 API 限制，目录工作区历史会话暂无法自动恢复，请在右侧 Session History 中手动打开。`
           }
         }
         if (item.agent && item.sessionId) {
@@ -702,6 +713,7 @@ export default async function activate(orca) {
             const suffix = fellBackToActive ? '（原工作区已移除，已在当前工作区恢复）' : ''
             return {
               ok: true,
+              tone: 'ok',
               message: resumed?.started
                 ? `已恢复历史会话${suffix}：${item.title}`
                 : `会话已在运行，已聚焦终端：${item.title}`
@@ -709,11 +721,12 @@ export default async function activate(orca) {
           } catch (resumeErr) {
             return {
               ok: true,
-              message: `已切换到所属工作区（终端自动恢复受限：${resumeErr instanceof Error ? resumeErr.message : String(resumeErr)}）`
+              tone: 'warn',
+              message: `已切换到所属工作区，终端自动恢复受限：${resumeErr instanceof Error ? resumeErr.message : String(resumeErr)}`
             }
           }
         }
-        return { ok: true, message: `已跳转到所属工作区：${item.title}` }
+        return { ok: true, tone: 'ok', message: `已跳转到所属工作区：${item.title}` }
       }
 
       return { ok: false, message: '未知操作类型' }
