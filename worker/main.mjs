@@ -670,8 +670,9 @@ export default async function activate(orca) {
         return {
           ok: true,
           tone: 'warn',
+          copyText: item.title,
           message: item.isStructuredChat
-            ? `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，原生 Chat 历史无法自动恢复，请在会话历史中手动打开「${item.title}」。`
+            ? `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，原生 Chat 历史无法自动恢复，可复制标题在历史智能体会话中搜索。`
             : `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，无法自动聚焦到 Chat 标签页，请点击顶部对应标签。`
         }
       }
@@ -693,9 +694,10 @@ export default async function activate(orca) {
           return {
             ok: true,
             tone: 'warn',
+            copyText: item.title,
             message: item.isStructuredChat
-              ? `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，原生 Chat 历史（如 Antigravity）无法自动恢复，请在左侧线程列表或右侧 Session History 中手动重新打开。`
-              : `已切换到目录工作区${wsLabel}。受 Orca 插件 API 限制，目录工作区历史会话暂无法自动恢复，请在右侧 Session History 中手动打开。`
+              ? `已切换到工作区${wsLabel}。受 Orca 插件 API 限制，原生 Chat 历史（如 Antigravity）无法自动恢复，可复制标题在历史智能体会话中搜索打开。`
+              : `已切换到目录工作区${wsLabel}。受 Orca 插件 API 限制，目录工作区历史会话暂无法自动恢复，可复制标题在历史智能体会话中搜索打开。`
           }
         }
         if (item.agent && item.sessionId) {
@@ -722,6 +724,7 @@ export default async function activate(orca) {
             return {
               ok: true,
               tone: 'warn',
+              copyText: item.title,
               message: `已切换到所属工作区，终端自动恢复受限：${resumeErr instanceof Error ? resumeErr.message : String(resumeErr)}`
             }
           }

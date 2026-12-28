@@ -236,6 +236,33 @@
         background: rgba(96, 165, 250, 0.12);
       }
 
+      .row-copy-btn {
+        flex-shrink: 0;
+        width: 24px;
+        height: 24px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--orca-muted-foreground, #888);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0.72;
+        padding: 0;
+      }
+
+      .row-copy-btn:hover {
+        opacity: 1;
+        background: var(--orca-secondary, rgba(128, 128, 128, 0.22));
+        color: var(--orca-foreground, inherit);
+      }
+
+      .row-copy-btn.copied {
+        opacity: 1;
+        color: #22c55e;
+      }
+
       .empty {
         padding: 28px 14px;
         text-align: center;
@@ -348,6 +375,36 @@
         word-break: break-word;
       }
 
+      .notice-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .notice-copy-btn {
+        display: none;
+        align-items: center;
+        gap: 4px;
+        border: 1px solid currentColor;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.06);
+        color: inherit;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 7px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .notice-copy-btn.visible {
+        display: inline-flex;
+      }
+
+      .notice-copy-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+      }
+
       .notice-close {
         flex-shrink: 0;
         border: 0;
@@ -397,7 +454,10 @@
 
       <div id="notice" class="notice-bar" role="status" aria-live="polite">
         <span id="noticeText" class="notice-text"></span>
-        <button id="noticeClose" class="notice-close" type="button" aria-label="关闭提示">×</button>
+        <div class="notice-actions">
+          <button id="noticeCopy" class="notice-copy-btn" type="button" title="复制会话标题到剪贴板">复制标题</button>
+          <button id="noticeClose" class="notice-close" type="button" aria-label="关闭提示">×</button>
+        </div>
       </div>
 
       <div class="footer">
@@ -422,6 +482,7 @@
       const listEl = document.getElementById('list')
       const noticeEl = document.getElementById('notice')
       const noticeTextEl = document.getElementById('noticeText')
+      const noticeCopyEl = document.getElementById('noticeCopy')
       const noticeCloseEl = document.getElementById('noticeClose')
       const statusEl = document.getElementById('status')
 
@@ -435,6 +496,8 @@
       let suppressNextInput = false
       let searchTimer = null
       let searchSeq = 0
+      let noticeCopyText = ''
+      let noticeCopyTimer = null
 
       function focusInput(selectAll) {
         const apply = () => {
@@ -458,7 +521,68 @@
         return s.length > 14 ? s.slice(0, 8) + '…' + s.slice(-4) : s
       }
 
-      function setNotice(text, tone) {
+      async function copyToClipboard(text) {
+        const value = String(text || '')
+        if (!value) return false
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(value)
+            return true
+          }
+        } catch {
+          // Fall back to execCommand below
+        }
+        try {
+          const ta = document.createElement('textarea')
+          ta.value = value
+          ta.setAttribute('readonly', '')
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          ta.style.pointerEvents = 'none'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = document.execCommand('copy')
+          document.body.removeChild(ta)
+          return Boolean(ok)
+        } catch {
+          return false
+        }
+      }
+
+      function createCopyIcon(copied) {
+        const svg = document.createElementNS(SVG_NS, 'svg')
+        svg.setAttribute('width', '13')
+        svg.setAttribute('height', '13')
+        svg.setAttribute('viewBox', '0 0 24 24')
+        svg.setAttribute('fill', 'none')
+        svg.setAttribute('stroke', 'currentColor')
+        svg.setAttribute('stroke-width', '2')
+        if (copied) {
+          const path = document.createElementNS(SVG_NS, 'path')
+          path.setAttribute('d', 'M20 6 9 17l-5-5')
+          svg.appendChild(path)
+          return svg
+        }
+        const rect = document.createElementNS(SVG_NS, 'rect')
+        rect.setAttribute('x', '9')
+        rect.setAttribute('y', '9')
+        rect.setAttribute('width', '13')
+        rect.setAttribute('height', '13')
+        rect.setAttribute('rx', '2')
+        const path = document.createElementNS(SVG_NS, 'path')
+        path.setAttribute('d', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1')
+        svg.append(rect, path)
+        return svg
+      }
+
+      function setNotice(text, tone, copyText) {
+        if (noticeCopyTimer) {
+          clearTimeout(noticeCopyTimer)
+          noticeCopyTimer = null
+        }
+        noticeCopyText = String(copyText || '')
+        noticeCopyEl.textContent = '复制标题'
+        noticeCopyEl.classList.toggle('visible', Boolean(text && noticeCopyText))
         if (!text) {
           noticeTextEl.textContent = ''
           noticeEl.className = 'notice-bar'
@@ -472,6 +596,21 @@
         statusEl.textContent = text || ''
         statusEl.className = 'status-text' + (tone ? ' ' + tone : '')
       }
+
+      noticeCopyEl.addEventListener('click', async () => {
+        if (!noticeCopyText) return
+        const ok = await copyToClipboard(noticeCopyText)
+        if (!ok) {
+          setStatus('复制失败', 'err')
+          return
+        }
+        noticeCopyEl.textContent = '已复制 ✓'
+        setStatus('已复制标题', 'ok')
+        if (noticeCopyTimer) clearTimeout(noticeCopyTimer)
+        noticeCopyTimer = setTimeout(() => {
+          noticeCopyEl.textContent = '复制标题'
+        }, 1600)
+      })
 
       noticeCloseEl.addEventListener('click', () => setNotice('', ''))
 
@@ -660,8 +799,9 @@
             header.textContent = groupTitle
             listEl.appendChild(header)
           }
-          const btn = document.createElement('button')
-          btn.type = 'button'
+          const btn = document.createElement('div')
+          btn.setAttribute('role', 'option')
+          btn.tabIndex = -1
           btn.className = 'row' + (idx === selectedIndex ? ' selected' : '')
           btn.dataset.index = String(idx)
 
@@ -679,11 +819,33 @@
           desc.textContent = item.description
           body.append(title, desc)
 
+          const copyBtn = document.createElement('button')
+          copyBtn.type = 'button'
+          copyBtn.className = 'row-copy-btn'
+          copyBtn.title = '复制会话标题（方便在历史会话中搜索）'
+          copyBtn.setAttribute('aria-label', '复制会话标题')
+          copyBtn.appendChild(createCopyIcon(false))
+          copyBtn.addEventListener('click', async (event) => {
+            event.stopPropagation()
+            const ok = await copyToClipboard(item.title)
+            if (!ok) {
+              setStatus('复制失败', 'err')
+              return
+            }
+            copyBtn.classList.add('copied')
+            copyBtn.replaceChildren(createCopyIcon(true))
+            setStatus('已复制标题', 'ok')
+            setTimeout(() => {
+              copyBtn.classList.remove('copied')
+              copyBtn.replaceChildren(createCopyIcon(false))
+            }, 1500)
+          })
+
           const badge = document.createElement('span')
           badge.className = item.group === 'open' ? 'badge open' : 'badge history'
           badge.textContent = item.badge
 
-          btn.append(iconWrap, body, badge)
+          btn.append(iconWrap, body, copyBtn, badge)
           btn.addEventListener('mouseenter', () => updateSelection(idx, false))
           btn.addEventListener('click', () => void activateIndex(idx))
           listEl.appendChild(btn)
@@ -785,7 +947,7 @@
           const tone = res?.tone || (res?.ok ? 'ok' : 'err')
           const msg = res?.message || '已完成'
           setStatus(tone === 'warn' ? '已切工作区' : tone === 'ok' ? '已完成' : '失败', tone)
-          setNotice(msg, tone)
+          setNotice(msg, tone, res?.copyText || '')
         } catch (err) {
           const msg = err?.message || String(err)
           setStatus('失败', 'err')
